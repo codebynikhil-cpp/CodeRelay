@@ -1,21 +1,6 @@
-# Runtime image. For production hardening, pin this tag to a trusted digest.
 FROM node:20-alpine
-
-# Create a non-root runner user with UID 2000 and GID 2000
-# -s /sbin/nologin prevents interactive shell login
-RUN addgroup -g 2000 runner && adduser -u 2000 -G runner -s /sbin/nologin -D runner
-
-# Set working directory
-WORKDIR /app
-RUN chown runner:runner /app
-
-# Copy wrapper script
-COPY runner-wrapper.sh /app/runner-wrapper.sh
-RUN chmod +x /app/runner-wrapper.sh && chown runner:runner /app/runner-wrapper.sh
-
-# Drop to non-root user
+RUN apk add --no-cache python3
+RUN addgroup -g 2000 runner && adduser -D -u 2000 -G runner runner
+COPY launch.py /app/launch.py
 USER runner
-
-# Use wrapper script to run node code and capture cgroup peak memory metrics
-ENTRYPOINT ["/app/runner-wrapper.sh"]
-CMD ["node", "/app/code.js"]
+ENTRYPOINT ["python3", "-I", "/app/launch.py", "javascript"]

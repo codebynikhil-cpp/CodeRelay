@@ -3,6 +3,7 @@ import { logger } from '@code-execution/logger';
 import { dockerSpawnFailures } from '@code-execution/metrics';
 import { redis, redisPub } from './redis.js';
 import {
+  Language,
   StreamChunk,
   QUEUE_KEYS,
   MAX_RESULT_OUTPUT_BYTES,
@@ -15,6 +16,7 @@ export interface SandboxResult {
   exitCode: number | null;
   stdout: string;
   stderr: string;
+  compileFailed: boolean;
   timedOut: boolean;
   oomKilled: boolean;
   outputTruncated: boolean;
@@ -87,23 +89,29 @@ function splitForStream(text: string): string[] {
 export async function runInSandbox(
   jobId: string,
   code: string,
-  language: 'python' | 'javascript',
-  timeoutMs = 5000
+  language: Language,
+  stdin = ''
 ): Promise<SandboxResult> {
 
   const containerName = 'sub_' + jobId;
-  const imageName = 'runner-' + language;
+  const images: Record<Language, string> = {
+    python: 'coderelay-python', javascript: 'coderelay-javascript', cpp: 'coderelay-cpp'
+  };
+  if (!Object.hasOwn(images, language)) throw new Error('Unsupported runner language');
+  const imageName = images[language];
+  const timeoutMs = language === 'cpp' ? 10000 : 5000;
+  const memory = language === 'cpp' ? '256m' : '128m';
   const streamKey = QUEUE_KEYS.STREAM(jobId);
 
   const dockerArgs = [
     'run',
-    '-i',
+    '-i', '--pull', 'never',
     '--rm',
     '--name', containerName,
     '--network', 'none',
     '--cpus', '1',
-    '--memory', '128m',
-    '--memory-swap', '128m',
+    '--memory', memory,
+    '--memory-swap', memory,
     '--pids-limit', '50',
     '--read-only',
     '--tmpfs', '/tmp:rw,size=32m,mode=1777',
@@ -123,7 +131,8 @@ export async function runInSandbox(
   let totalStreamBytes = 0;
   let outputTruncated = false;
   let streamOutputLimitExceeded = false;
-  let memoryUsedBytes: number | null = null;
+  let awaitingCompilerPhase = language === 'cpp';
+  let compileFailed = false;
   let publishQueue = Promise.resolve();
 
   const publishChunk = (type: 'stdout' | 'stderr' | 'system', data: string) => {
@@ -160,15 +169,15 @@ export async function runInSandbox(
     killContainer('timeout');
   }, timeoutMs);
 
-  const handleOutput = (type: 'stdout' | 'stderr', data: Buffer, accumulator: string): string => {
+  const handleOutput = (type: 'stdout' | 'stderr', data: string, accumulator: string): string => {
     if (firstOutputAt === null) firstOutputAt = performance.now();
     if (streamOutputLimitExceeded) return accumulator;
-    let text = data.toString('utf-8');
-
-    const memMatch = text.match(/___MEM_PEAK___:\s*(\d+)/);
-    if (memMatch) {
-      memoryUsedBytes = parseInt(memMatch[1], 10);
-      text = text.replace(/___MEM_PEAK___:\s*\d+\r?\n?/, '');
+    let text = data;
+    // Only the launcher's first stdout byte precedes execution of C++ user code.
+    if (type === 'stdout' && awaitingCompilerPhase && text.length) {
+      awaitingCompilerPhase = false;
+      compileFailed = text[0] === 'F';
+      if (compileFailed || text[0] === 'R') text = text.slice(1);
     }
 
     if (text.length === 0) return accumulator;
@@ -192,8 +201,8 @@ export async function runInSandbox(
     return capped.value;
   };
 
-  child.stdout.on('data', (data: Buffer) => { stdoutAccumulator = handleOutput('stdout', data, stdoutAccumulator); });
-  child.stderr.on('data', (data: Buffer) => { stderrAccumulator = handleOutput('stderr', data, stderrAccumulator); });
+  child.stdout.setEncoding('utf8').on('data', (data: string) => { stdoutAccumulator = handleOutput('stdout', data, stdoutAccumulator); });
+  child.stderr.setEncoding('utf8').on('data', (data: string) => { stderrAccumulator = handleOutput('stderr', data, stderrAccumulator); });
 
   return new Promise<SandboxResult>((resolve, reject) => {
     child.on('error', (err) => {
@@ -207,8 +216,12 @@ export async function runInSandbox(
     });
 
     try {
-      child.stdin.write(code);
-      child.stdin.end();
+      const source = Buffer.from(code);
+      const input = Buffer.from(stdin);
+      const header = Buffer.alloc(8);
+      header.writeUInt32BE(source.length, 0);
+      header.writeUInt32BE(input.length, 4);
+      child.stdin.end(Buffer.concat([header, source, input]));
     } catch (err) {
       clearTimeout(timeoutTimer);
       dockerSpawnFailures.inc();
@@ -241,7 +254,8 @@ export async function runInSandbox(
         outputTruncated,
         streamOutputLimitExceeded,
         executionTimeMs,
-        memoryUsedBytes,
+        memoryUsedBytes: null,
+        compileFailed,
         containerInitMs,
         codeRuntimeMs
       });

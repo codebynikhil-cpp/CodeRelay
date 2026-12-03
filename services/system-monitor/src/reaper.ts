@@ -167,7 +167,7 @@ async function recoverJobsFromDeadWorker(deadWorkerId: string): Promise<void> {
     try {
       job = JSON.parse(rawJob) as QueuePayload;
     } catch (parseErr) {
-      logger.error({ parseErr, rawJob }, 'Failed to parse orphan job payload. Skipping.');
+      logger.error({ deadWorkerId }, 'Failed to parse orphan job payload. Skipping.');
       continue;
     }
 

@@ -21,7 +21,7 @@
     "start:all:scaled": "docker compose -f infra/docker-compose.yml -f infra/docker-compose.services.yml up -d --scale execution-worker=3",
     "stop:all": "docker compose -f infra/docker-compose.yml -f infra/docker-compose.services.yml down",
     "test:failure": "bash tests/failure/run-failure-tests.sh",
-    "docker:build:runners": "docker build -t runner-python runners/python && docker build -t runner-javascript runners/javascript",
+    "docker:build:runners": "docker build -t coderelay-python -f runners/python/Dockerfile runners && docker build -t coderelay-javascript -f runners/javascript/Dockerfile runners && docker build -t coderelay-cpp -f runners/cpp/Dockerfile runners",
     "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "workspaces": [

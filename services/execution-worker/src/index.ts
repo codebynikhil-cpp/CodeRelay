@@ -220,7 +220,7 @@ async function processQueue() {
       logger.info({ jobId: job.jobId, queueWaitMs }, 'Queue wait recorded');
 
       // ── Execute in Docker sandbox ───────────────────────
-      const result = await runInSandbox(job.jobId, job.code, job.language);
+      const result = await runInSandbox(job.jobId, job.code, job.language, job.stdin);
 
       // ── Determine final status ──────────────────────────
       let finalStatus = SubmissionStatus.COMPLETED;
@@ -229,21 +229,25 @@ async function processQueue() {
 
       if (result.timedOut) {
         finalStatus = SubmissionStatus.TIMEOUT;
-        errorMessage = 'Execution timed out (limit: 5 seconds)';
+        errorMessage = 'Sandbox time budget exceeded';
         errorCategory = 'TIMEOUT';
       } else if (result.streamOutputLimitExceeded) {
         finalStatus = SubmissionStatus.FAILED;
         errorMessage = 'Stream output limit exceeded (limit: 1 MB)';
         errorCategory = 'RUNTIME_ERROR';
+      } else if (result.compileFailed) {
+        finalStatus = SubmissionStatus.FAILED;
+        errorCategory = 'SYNTAX_ERROR';
+        errorMessage = 'C++17 compilation failed. See compiler diagnostics.';
       } else if (result.oomKilled) {
         finalStatus = SubmissionStatus.FAILED;
-        errorMessage = 'Out of Memory: container killed by OOM limiter (128MB)';
+        errorMessage = 'Container exited with code 137 (possible memory limit)';
         errorCategory = 'OOM';
       } else if (result.exitCode !== 0) {
         finalStatus = SubmissionStatus.FAILED;
         errorMessage = `Execution failed with exit code ${result.exitCode}`;
         const stderrStr = result.stderr || '';
-        if (stderrStr.includes('SyntaxError') || stderrStr.includes('IndentationError')) {
+        if (job.language !== 'cpp' && (stderrStr.includes('SyntaxError') || stderrStr.includes('IndentationError'))) {
           errorCategory = 'SYNTAX_ERROR';
         } else {
           errorCategory = 'RUNTIME_ERROR';
