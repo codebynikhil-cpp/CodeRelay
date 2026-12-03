@@ -1,10 +1,10 @@
 :root {
   color-scheme: dark;
-  --bg: #1e1e1e;
-  --bg-panel: #252526;
-  --border: #3c3c3c;
+  --bg: #101621;
+  --bg-panel: #192332;
+  --border: #344459;
   --text: #d4d4d4;
-  --text-dim: #8a8a8a;
+  --text-dim: #acb8ca;
   --accent: #0e639c;
   --accent-hover: #1177bb;
   --green: #4ec9b0;
@@ -160,7 +160,7 @@ body {
   50% { opacity: 0.3; }
 }
 
-.status-idle { background: #3c3c3c; color: var(--text-dim); }
+.status-idle { background: #344459; color: var(--text-dim); }
 .status-pending { background: rgba(220, 220, 170, 0.15); color: var(--yellow); }
 .status-running { background: rgba(86, 156, 214, 0.15); color: var(--blue); }
 .status-completed { background: rgba(78, 201, 176, 0.15); color: var(--green); }
@@ -325,3 +325,18 @@ body {
 .job-history-status-timeout { color: var(--red); }
 .job-history-status-pending,
 .job-history-status-running { color: var(--yellow); }
+
+.app-header h1 { letter-spacing: -0.035em; color: #89e2cc; }
+.app-main { align-items: start; }
+.app-main h2, .editor-section label { margin: 0.3rem 0; font-size: 0.94rem; font-weight: 600; }
+.editor-section textarea {
+  resize: vertical;
+  min-height: 4rem;
+  padding: 0.7rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: 0.88rem/1.5 Consolas, monospace;
+}
+:focus-visible { outline: 2px solid #89e2cc; outline-offset: 2px; }

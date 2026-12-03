@@ -43,7 +43,7 @@ export function ResultsPanel({ result }: Props) {
 
       {result.errorCategory && (
         <div className="results-error">
-          <span className="results-error-category">{ERROR_LABELS[result.errorCategory]}</span>
+          <span className="results-error-category">{result.language === 'cpp' && result.errorCategory === ErrorCategory.SYNTAX_ERROR ? 'Compilation Error' : ERROR_LABELS[result.errorCategory]}</span>
           {result.errorMessage && <p className="results-error-message">{result.errorMessage}</p>}
         </div>
       )}

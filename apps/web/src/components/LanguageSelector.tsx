@@ -7,6 +7,7 @@ interface Props {
 }
 
 const LANGUAGES: { value: Language; label: string }[] = [
+  { value: 'cpp', label: 'C++17' },
   { value: 'python', label: 'Python' },
   { value: 'javascript', label: 'JavaScript' },
 ];

@@ -1,11 +1,5 @@
-import type { QueuePayload, SubmissionStatus, ErrorCategory } from '@code-execution/contracts';
-
-export type Language = QueuePayload['language'];
-
-export interface SubmitRequest {
-  code: string;
-  language: Language;
-}
+import type { SubmitRequest, SubmissionStatus, Language, ErrorCategory } from '@code-execution/contracts';
+export type { Language } from '@code-execution/contracts';
 
 export interface SubmitResponse {
   jobId: string;
@@ -20,6 +14,7 @@ export interface SubmissionDetail {
   userId: string | null;
   language: Language;
   sourceCode: string;
+  stdin: string;
   status: SubmissionStatus;
   retryCount: number;
   exitCode: number | null;

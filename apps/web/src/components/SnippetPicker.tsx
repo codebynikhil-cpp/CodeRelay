@@ -3,7 +3,7 @@ import type { Language } from '../api/client';
 
 interface Props {
   language: Language;
-  onSelect: (code: string) => void;
+  onSelect: (code: string, stdin: string) => void;
   disabled?: boolean;
 }
 
@@ -18,7 +18,7 @@ export function SnippetPicker({ language, onSelect, disabled }: Props) {
           className="snippet-button"
           data-testid={`snippet-${snippet.id}`}
           disabled={disabled}
-          onClick={() => onSelect(snippet.code[language])}
+          onClick={() => onSelect(snippet.code[language], snippet.stdin ?? '')}
         >
           {snippet.label}
         </button>

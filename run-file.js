@@ -7,7 +7,7 @@ import http from 'http';
 const filePath = process.argv[2];
 if (!filePath) {
   console.error('\x1b[31mError: No file specified.\x1b[0m');
-  console.log('\nUsage:\n  node run-file.js <path-to-file>\n');
+  console.log('\nUsage:\n  node run-file.js <path-to-file> [stdin-file]\n');
   console.log('Examples:\n  node run-file.js my-code.py\n  node run-file.js script.js\n');
   process.exit(1);
 }
@@ -28,16 +28,18 @@ if (ext === '.py') {
   language = 'python';
 } else if (ext === '.js') {
   language = 'javascript';
+} else if (ext === '.cpp') {
+  language = 'cpp';
 } else {
   console.error(`\x1b[31mError: Unsupported file extension "${ext}"\x1b[0m`);
-  console.log('Supported extensions:\n  - .py (Python)\n  - .js (JavaScript)\n');
+  console.log('Supported extensions:\n  - .py (Python)\n  - .cpp (C++17)\n  - .js (JavaScript)\n');
   process.exit(1);
 }
 
 console.log(`\x1b[36mExecuting ${path.basename(filePath)} (${language}) on platform...\x1b[0m`);
 
 // 4. Submit to gateway
-const payload = JSON.stringify({ code, language });
+const payload = JSON.stringify({ code, language, stdin: process.argv[3] ? fs.readFileSync(process.argv[3], 'utf8') : '' });
 
 const headers = {
   'Content-Type': 'application/json',

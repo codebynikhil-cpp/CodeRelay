@@ -63,7 +63,7 @@ export function useSubmission(onSubmitted?: (jobId: string, language: Language) 
     }, FALLBACK_POLL_INTERVAL_MS);
   }, [clearTimers]);
 
-  const run = useCallback(async (code: string, language: Language) => {
+  const run = useCallback(async (code: string, language: Language, stdin: string) => {
     // Tear down any previous job's stream/timers before starting a new one.
     closeStreamRef.current?.();
     clearTimers();
@@ -75,7 +75,7 @@ export function useSubmission(onSubmitted?: (jobId: string, language: Language) 
 
     let newJobId: string;
     try {
-      const res = await submitJob({ code, language });
+      const res = await submitJob({ code, language, stdin });
       newJobId = res.jobId;
     } catch (err) {
       setStatus('submit_error');

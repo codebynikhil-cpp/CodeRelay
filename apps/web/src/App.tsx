@@ -16,6 +16,7 @@ import { DEFAULT_LANGUAGE, SNIPPETS } from './snippets';
 
 export default function App() {
   const [language, setLanguage] = useState(DEFAULT_LANGUAGE);
+  const [stdin, setStdin] = useState('');
   const [code, setCode] = useState(SNIPPETS[0].code[DEFAULT_LANGUAGE]);
 
   // Set when the user clicks a past job in history — displays that job's
@@ -38,7 +39,7 @@ export default function App() {
   const handleRun = () => {
     setHistoricalView(null);
     setHistoryError(null);
-    void submission.run(code, language);
+    void submission.run(code, language, stdin);
   };
 
   const handleSelectHistory = async (jobId: string) => {
@@ -48,6 +49,7 @@ export default function App() {
       setHistoricalView(detail);
       setLanguage(detail.language);
       setCode(detail.sourceCode);
+      setStdin(detail.stdin ?? '');
     } catch {
       setHistoryError('Could not load that job — it may have been removed.');
     }
@@ -73,13 +75,17 @@ export default function App() {
         <section className="editor-section">
           <div className="editor-toolbar">
             <LanguageSelector value={language} onChange={setLanguage} disabled={submission.isBusy} />
-            <SnippetPicker language={language} onSelect={setCode} disabled={submission.isBusy} />
+            <SnippetPicker language={language} onSelect={(source, input) => { setCode(source); setStdin(input); }} disabled={submission.isBusy} />
             <RunButton onClick={handleRun} disabled={submission.isBusy} busy={submission.isBusy} />
           </div>
+          <h2>Source code</h2>
           <CodeEditor language={language} value={code} onChange={setCode} />
+          <label htmlFor="program-input">Standard input</label>
+          <textarea id="program-input" rows={4} spellCheck={false} value={stdin} onChange={event => setStdin(event.target.value)} />
         </section>
 
         <section className="result-section">
+          <h2>Execution output</h2>
           <div className="result-header">
             <StatusBadge status={displayStatus} />
             <CopyOutputButton lines={displayOutput} />
