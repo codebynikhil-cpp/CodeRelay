@@ -7,7 +7,7 @@ interface Props {
 export function RunButton({ onClick, disabled, busy }: Props) {
   return (
     <button type="button" className="run-button" onClick={onClick} disabled={disabled}>
-      {busy ? 'Running…' : 'Run'}
+      {busy ? 'Running…' : 'Run Code'}
     </button>
   );
 }

@@ -126,7 +126,7 @@ export async function submissionRoutes(fastify: FastifyInstance) {
       status: row.status, retryCount: row.retry_count, exitCode: row.exit_code,
       stdout: row.stdout, stderr: row.stderr, errorMessage: row.error_message,
       errorCategory: row.error_category ?? null,
-      executionTimeMs: row.execution_time_ms, memoryUsedBytes: row.memory_used_bytes ?? null,
+      executionTimeMs: row.execution_time_ms, memoryUsedBytes: row.memory_used_bytes == null ? null : Number(row.memory_used_bytes),
       outputTruncated: row.output_truncated ?? false,
       streamOutputLimitExceeded: row.stream_output_limit_exceeded ?? false,
       createdAt: row.created_at, updatedAt: row.updated_at

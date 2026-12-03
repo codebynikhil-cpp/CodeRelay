@@ -7,8 +7,6 @@ export interface Snippet {
   code: Record<Language, string>;
 }
 
-// Three deliberately chosen scenarios that exercise distinct backend paths:
-// a clean run, a SYNTAX_ERROR categorization, and the 5s sandbox timeout.
 export const SNIPPETS: Snippet[] = [
   {
     id: 'hello-world',

@@ -36,7 +36,7 @@ export function ResultsPanel({ result }: Props) {
           <span className="results-value">{result.executionTimeMs !== null ? `${result.executionTimeMs} ms` : '—'}</span>
         </div>
         <div className="results-field">
-          <span className="results-label">Memory Used</span>
+          <span className="results-label">Observed Memory</span>
           <span className="results-value">{formatBytes(result.memoryUsedBytes)}</span>
         </div>
       </div>

@@ -8,7 +8,7 @@ interface Props {
 }
 
 // Monaco's built-in language IDs already match the contract's literal union
-// ('python', 'javascript'), so no translation table is needed here.
+// across all supported runners.
 export function CodeEditor({ language, value, onChange }: Props) {
   return (
     <Editor

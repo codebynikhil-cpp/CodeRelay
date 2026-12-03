@@ -86,6 +86,41 @@ function splitForStream(text: string): string[] {
   return chunks;
 }
 
+// The Compose worker already uses this Docker proxy. A short job may exit
+// between samples. The highest observed usage is a lower bound on peak container memory.
+function observeContainerMemory(name: string) {
+  const host = process.env.DOCKER_HOST;
+  let observed: number | null = null;
+  const stop = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  if (host?.startsWith('tcp://') && !process.env.DOCKER_TLS_VERIFY) {
+    const endpoint = host.replace(/^tcp:/, 'http:') + '/containers/' +
+      encodeURIComponent(name) + '/stats?stream=false&one-shot=true';
+    const sample = async () => {
+      try {
+        const response = await fetch(endpoint, { signal: stop.signal });
+        if (response.ok) {
+          const stats = await response.json() as { memory_stats?: { usage?: number } };
+          const bytes = stats.memory_stats?.usage;
+          if (typeof bytes === 'number' && bytes > 0) observed = Math.max(observed ?? 0, bytes);
+        } else {
+          await response.body?.cancel();
+        }
+      } catch {
+        // Container removal and optional telemetry must never fail a job.
+      } finally {
+        if (!stop.signal.aborted) timer = setTimeout(sample, 250);
+      }
+    };
+    timer = setTimeout(sample, 250);
+  }
+  return () => {
+    stop.abort();
+    clearTimeout(timer);
+    return observed;
+  };
+}
+
 export async function runInSandbox(
   jobId: string,
   code: string,
@@ -164,6 +199,7 @@ export async function runInSandbox(
 
   const child = spawn('docker', dockerArgs);
 
+  const finishMemorySample = observeContainerMemory(containerName);
   const timeoutTimer = setTimeout(() => {
     timedOut = true;
     killContainer('timeout');
@@ -207,6 +243,7 @@ export async function runInSandbox(
   return new Promise<SandboxResult>((resolve, reject) => {
     child.on('error', (err) => {
       clearTimeout(timeoutTimer);
+      finishMemorySample();
       dockerSpawnFailures.inc();
       reject(err);
     });
@@ -224,6 +261,7 @@ export async function runInSandbox(
       child.stdin.end(Buffer.concat([header, source, input]));
     } catch (err) {
       clearTimeout(timeoutTimer);
+      finishMemorySample();
       dockerSpawnFailures.inc();
       reject(err);
       return;
@@ -231,6 +269,7 @@ export async function runInSandbox(
 
     child.on('close', async (code) => {
       clearTimeout(timeoutTimer);
+      const memoryUsedBytes = finishMemorySample();
       const containerExitAt = performance.now();
       const executionTimeMs = Math.round(containerExitAt - startTime);
 
@@ -254,7 +293,7 @@ export async function runInSandbox(
         outputTruncated,
         streamOutputLimitExceeded,
         executionTimeMs,
-        memoryUsedBytes: null,
+        memoryUsedBytes,
         compileFailed,
         containerInitMs,
         codeRuntimeMs

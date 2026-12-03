@@ -1,3 +1,4 @@
+import { LANGUAGES } from '@code-execution/contracts';
 import type { Language } from '../api/client';
 
 interface Props {
@@ -6,23 +7,20 @@ interface Props {
   disabled?: boolean;
 }
 
-const LANGUAGES: { value: Language; label: string }[] = [
-  { value: 'cpp', label: 'C++17' },
-  { value: 'python', label: 'Python' },
-  { value: 'javascript', label: 'JavaScript' },
-];
+const labels: Record<Language, string> = { python: 'Python', javascript: 'JavaScript', cpp: 'C++17' };
 
 export function LanguageSelector({ value, onChange, disabled }: Props) {
   return (
     <select
+      aria-label="Programming language"
       className="language-selector"
       value={value}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value as Language)}
     >
       {LANGUAGES.map((lang) => (
-        <option key={lang.value} value={lang.value}>
-          {lang.label}
+        <option key={lang} value={lang}>
+          {labels[lang]}
         </option>
       ))}
     </select>
