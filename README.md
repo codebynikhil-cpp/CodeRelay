@@ -1,191 +1,73 @@
 # CodeRelay — Distributed Code Execution Platform
 
-CodeRelay enhancements maintained by Nikhil Kumar (codebynikhil-cpp). The original gateway, queue, workers, monitor, streaming, dashboards and benchmarks come from [sathvik1610/Distributed-Code-Execution-Platform](https://github.com/sathvik1610/Distributed-Code-Execution-Platform). No upstream reuse license was found. Public redistribution requires confirmed permission.
+CodeRelay runs Python, JavaScript and C++17 submissions with custom standard input and streams their output to a React and Monaco workspace. A client receives a job ID immediately while a worker handles compilation and execution in a short-lived Linux container.
 
-
-A distributed backend platform for safely executing untrusted Python and JavaScript code inside isolated Docker sandboxes. The system accepts code through a REST API, queues execution work through Redis, runs jobs on horizontally scalable worker containers, streams stdout/stderr over WebSockets, stores results in PostgreSQL, and recovers jobs when workers crash.
-
-Built as a systems/backend engineering project — queues, workers, sandboxing, fault recovery, live streaming, observability, and failure testing, not just "run some code."
-
----
-
-## Table of Contents
-
-- [Quick Start](#quick-start)
-- [What This System Does](#what-this-system-does)
-- [Architecture](#architecture)
-- [Technology Stack](#technology-stack)
-- [Benchmark](#benchmark)
-- [Project Structure](#project-structure)
-- [Current Limitations](#current-limitations)
-- [Further Reading](#further-reading)
-
----
-
-## Quick Start
-
-**Prerequisites:** Node.js 20+, Docker + Docker Compose. On Windows, run Docker Desktop with the WSL2 backend.
-
-If `docker ps` fails with a permission error on WSL/Linux: `sudo usermod -aG docker $USER && newgrp docker` (then `wsl --shutdown` on Windows and reopen).
-
-### 1. Install
-
-```bash
-git clone https://github.com/sathvik1610/Distributed-Code-Execution-Platform.git
-cd Distributed-Code-Execution-Platform
-npm ci                          # installs every workspace: services, shared packages, and the web UI
-```
-
-### 2. Build
-
-```bash
-npm run build                                                                          # compiles all TypeScript packages + services + the web UI
-npm run docker:build:runners                                                           # builds the Python/JavaScript sandbox images
-docker compose -f infra/docker-compose.yml -f infra/docker-compose.services.yml build  # builds the service container images
-```
-
-### 3. Start the backend
-
-```bash
-npm run start:all:scaled            # Postgres, Redis, API Gateway, System Monitor, 3 execution workers
-curl http://localhost:8000/health   # sanity check → {"status":"OK","service":"api-gateway",...}
-```
-
-### 4. Start the web UI
-
-With the backend still running from step 3, in a **new terminal**:
-
-```bash
-npm run dev:web   # starts the Vite dev server
-```
-
-Open **http://localhost:5173** — Monaco code editor, language selector, live streamed output, status progression, execution metrics, and job history. No `.env` needed: the dev server proxies API calls to the backend and injects the API key server-side, so it never reaches the browser.
-
-### 5. Test it
-
-```bash
-npm run typecheck    # TypeScript compiler check only — no build output, just verifies there are no type errors across services/shared
-npm run test:failure # live adversarial suite against the running backend from step 3:
-                      #   infinite loop -> timeout, fork bomb -> pids-limit kill, OOM -> memory-limit kill,
-                      #   infinite output -> stream cap, worker crash -> reaper recovery, API/WebSocket regressions
-                      # expects: PASSED: 6, FAILED: 0
-```
-
-`test:failure` needs the backend from step 3 already running — it submits real jobs and checks how the live system reacts, it isn't a mocked unit-test suite. Full breakdown of what each test proves: [docs/testing.md](docs/testing.md).
-
-### Stopping / cleanup
-
-```bash
-npm run stop:all   # stops and removes all backend containers (Postgres, Redis, API Gateway, workers, monitor)
-# Ctrl+C in the dev:web terminal to stop the web UI
-```
-
----
-
-## What This System Does
-
-```json
-POST /submissions
-{ "language": "python", "code": "print('hello from sandbox')" }
-```
-
-The platform validates the request, stores it in PostgreSQL, enqueues it in Redis, runs it in a locked-down Docker container, streams stdout/stderr live over WebSocket, persists the result, recovers the job if its worker crashes, and exposes metrics via Prometheus/Grafana.
-
-Supported languages: **Python**, **JavaScript**.
-
----
+![CodeRelay executing the C++ addition example with input 10 20 and output 30](docs/workspace.png)
 
 ## Architecture
 
-```text
-Client
-  |  REST / WebSocket
-  v
-API Gateway  →  validates, writes to PostgreSQL, pushes to Redis, streams output
-  v
-Redis  →  pending queue, per-worker processing queues, output streams, heartbeats
-  v
-Execution Workers  →  claim jobs, run Docker sandboxes, publish output, persist results
-  v
-Docker Sandbox  →  no network, memory/CPU/pid limits, read-only fs, non-root user
-
-System Monitor  →  watches heartbeats, detects dead workers, requeues orphaned jobs
-PostgreSQL      →  durable submissions, results, status history
-Prometheus/Grafana → metrics and dashboards
+```mermaid
+flowchart LR
+    UI[Browser or CLI] -->|code, language, stdin| API[Fastify gateway]
+    API -->|persist submission| DB[(PostgreSQL)]
+    API -->|enqueue| Q[(Redis lists)]
+    Q -->|atomic move to processing| W[Execution worker]
+    W -->|two lengths + UTF-8 bytes| R[Python / Node / GCC sandbox]
+    R -->|stdout and stderr| W
+    W -->|stream and publish| S[(Redis Streams + Pub/Sub)]
+    S -->|gateway WebSocket| UI
+    W -->|result transaction| DB
+    M[System monitor] -->|recover pending rows| DB
+    M -->|retry or dead letter| Q
 ```
 
-Full request-flow diagrams: [docs/architecture.md](docs/architecture.md) and [docs/architecture-diagram.md](docs/architecture-diagram.md). Step-by-step lifecycle walkthrough: [docs/how-it-works.md](docs/how-it-works.md).
+The Node.js and TypeScript services expose Prometheus metrics. Grafana dashboards are included in Compose. See the [architecture diagrams](docs/architecture-diagram.md), [design decisions](docs/decisions/05-multilingual-submissions.md) and [interview and rebuild guide](docs/interview-guide.md).
 
----
+## Run locally
 
-## Technology Stack
+Use Node.js 20 or later, npm and Docker with Linux containers. Run these commands from the repository root.
 
-| Area | Technology |
-|---|---|
-| API server | Node.js, TypeScript, Fastify |
-| Frontend | React, TypeScript, Vite, Monaco Editor |
-| Queue and coordination | Redis (BRPOPLPUSH, Streams, Pub/Sub) |
-| Database | PostgreSQL |
-| Sandboxing | Docker |
-| Metrics / Dashboards | Prometheus, Grafana |
-| Logging | Pino |
-| Load testing | k6 |
-
----
-
-## Benchmark
-
-~4.3 jobs/sec sustained throughput, p95 latency 925ms over 500 jobs. Docker container spawn is **~83% of total execution time** — the throughput ceiling is the Docker daemon's spawn rate, not application logic. 100% crash-recovery success rate (a real race condition was found and fixed along the way — see [docs/reliability.md](docs/reliability.md)).
-
-```bash
-node benchmark.js                                              # throughput/latency/spawn profiling
-KILL_DELAY_MS=1500 RECOVERY_TIMEOUT_MS=60000 node failure-benchmark.js   # crash recovery
+```sh
+npm ci
+npm run build:shared
+npm run build
+npm run docker:build:runners
+docker compose -f infra/docker-compose.yml -f infra/docker-compose.services.yml up -d --build --scale execution-worker=3
+npm run dev:web
 ```
 
-Full numbers, hardware specs, and stated limitations: **[BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md)**.
+Open the local Vite URL printed in the terminal (usually http://localhost:5173). The gateway listens on port 8000. Select **C++17 → Add numbers → Run Code**. With input `10 20`, the program prints `30`. Selecting the job in Recent Jobs restores its source and input.
 
----
+**Existing database volumes** need the additive migration before starting the updated gateway or monitor. Start PostgreSQL with the infrastructure Compose file, then run the following in PowerShell. On a POSIX shell use `cat` in place of `Get-Content`. Rebuild the worker and runner images together when upgrading because they share a wire protocol.
 
-## Project Structure
-
-```text
-.
-├── apps/web/            # Browser UI — Monaco editor, live streaming, job history
-├── infra/               # Docker Compose files, Postgres schema, Prometheus config
-├── runners/             # Python & JavaScript sandbox images
-├── services/
-│   ├── api-gateway/     # Fastify REST/WebSocket API
-│   ├── execution-worker/# Redis worker + Docker sandbox runner
-│   └── system-monitor/  # Heartbeat scanner + orphan reaper
-├── shared/              # Contracts, logger, metrics (shared across services + web UI)
-├── tests/failure/       # Live failure and regression tests
-├── benchmark.js / failure-benchmark.js
+```powershell
+Get-Content infra/migrations/004-submission-stdin.sql | docker exec -i execution_postgres psql -v ON_ERROR_STOP=1 -U postgres -d code_execution
 ```
 
----
+## Submit a job
 
-## Current Limitations
+Send JSON to `POST /submissions` with the `X-API-Key` header. The inherited Compose demo and Vite proxy use `test-api-key` locally. Browser requests go through the Vite server. For the CLI, set the `API_KEY` environment variable first.
 
-This is a local/demo-scale platform, not a production service.
+```json
+{"language":"cpp","code":"#include <iostream>\nint main(){int a,b; std::cin >> a >> b; std::cout << a+b;}","stdin":"10 20"}
+```
 
-| Gap | Notes |
-|---|---|
-| Single API key | No per-user auth — JWT or per-user keys would be the fix |
-| No seccomp profile | Syscall abuse not fully blocked; `--cap-drop ALL` helps but doesn't cover everything |
-| Single Redis / single PostgreSQL | No HA or replication |
-| No job cancellation | Jobs run to completion or timeout |
-| No autoscaling | Worker count set manually via `--scale` |
+A successful submission returns HTTP 201 with `jobId` and `status: "PENDING"`. Use `GET /submissions/:id` for the saved result and `/stream/:jobId` for WebSocket output. From the command line, `node run-file.js main.cpp input.txt` reads the second file as stdin. Omit the second file for empty input. See the [API reference](docs/api-reference.md).
 
----
+## Tests
 
-## Further Reading
+Build the shared packages first. Run `npm run typecheck` and `npm run build`. Against a dedicated local Compose stack with three workers and `API_KEY` set, run `npm run test:submissions` and `node test-ws.js`. Run `npm run test:failure` in Bash with Python 3 on an isolated Linux Docker engine. The failure suite kills a test worker and deliberately exercises container resource limits. To stop this stack, run `npm run stop:all`.
 
-| Doc | Covers |
-|---|---|
-| [docs/how-it-works.md](docs/how-it-works.md) | Full submission lifecycle: queueing, atomic claim, sandboxing, streaming, crash recovery, DLQ |
-| [docs/reliability.md](docs/reliability.md) | AOF persistence, startup recovery, distributed reaper lock, graceful shutdown |
-| [docs/design-decisions.md](docs/design-decisions.md) | Why Redis over RabbitMQ, why BRPOPLPUSH, why Docker, why Postgres over Mongo, etc. |
-| [docs/api-reference.md](docs/api-reference.md) | Endpoint table, curl examples, WebSocket usage |
-| [docs/testing.md](docs/testing.md) | Failure/regression suite, what each test proves |
-| [docs/observability.md](docs/observability.md) | Prometheus/Grafana setup and dashboards |
-| [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md) | All measured numbers, hardware specs, limitations |
+## Security and limitations
+
+- A fixed language allowlist selects locally built images. Jobs run as a non-root user, without networking, Docker socket access or host source mounts. The root filesystem is read-only. The worker drops all capabilities, sets no-new-privileges and caps CPU, memory, process count and output.
+- C++ compilation and execution share a 10-second deadline and 256 MiB memory budget. Python and JavaScript have 5 seconds and 128 MiB. All three get one CPU, 50 processes and a 32 MiB tmpfs. Container startup counts towards the deadline.
+- New jobs default to 64 KiB of UTF-8 stdin. Set `MAX_STDIN_BYTES` on the gateway (0–262144). Source and input are stored in PostgreSQL and queued in Redis. Jobs on this shared-key demo are visible to other clients with the key.
+- Observed memory is the largest available Docker sample. Short jobs can finish between samples. Exit 137 is a heuristic for possible OOM. Containers share a kernel, and the trusted worker has access to the Docker control plane. Use an isolated development machine for untrusted workloads.
+- PostgreSQL and Redis have independent commits. Recovery can run a submission again. The inherited startup scan resets running jobs and only rebuilds an empty pending queue. Avoid restarting the monitor during active work. Historical benchmarks describe the upstream version.
+
+## Origin and contributions
+
+CodeRelay enhancements are maintained by **Nikhil Kumar (codebynikhil-cpp)**. The original gateway, workers, monitor, reliability mechanisms, stream replay, React editor, observability and historical benchmark reports come from [sathvik1610/Distributed-Code-Execution-Platform](https://github.com/sathvik1610/Distributed-Code-Execution-Platform), revision `06434ab`. Its Git history is preserved locally.
+
+The CodeRelay changes add C++17 compilation, separate source and stdin transport, durable input recovery, a three-language coding workspace, Docker-based memory observation and multilingual regression coverage. Upstream reuse permission remains unconfirmed. Public redistribution is pending permission and maintainer review.
