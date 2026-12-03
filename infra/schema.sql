@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS submissions (
     id          VARCHAR(36) PRIMARY KEY,
     user_id     VARCHAR(36),
     language    VARCHAR(20)  NOT NULL,
+    stdin       TEXT         NOT NULL DEFAULT '',
     source_code TEXT         NOT NULL,
     status      VARCHAR(20)  NOT NULL DEFAULT 'PENDING',
     retry_count INT          NOT NULL DEFAULT 0,

@@ -97,6 +97,7 @@ async function sendToDLQ(job: QueuePayload, reason: string): Promise<void> {
     userId: job.userId,
     code: job.code,
     language: job.language,
+    stdin: job.stdin,
     retryCount: job.retryCount,
     submittedAt: job.submittedAt,
     failedAt: new Date().toISOString(),

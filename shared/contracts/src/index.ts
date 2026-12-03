@@ -1,3 +1,13 @@
+export const LANGUAGES = ['python', 'javascript', 'cpp'] as const;
+export type Language = typeof LANGUAGES[number];
+
+export interface SubmitRequest {
+  language: Language;
+  code: string;
+  stdin?: string;
+  userId?: string;
+}
+
 export enum SubmissionStatus {
   PENDING = 'PENDING',
   RUNNING = 'RUNNING',
@@ -52,7 +62,8 @@ export interface QueuePayload {
   jobId: string;
   userId?: string;
   code: string;
-  language: 'python' | 'javascript';
+  language: Language;
+  stdin?: string;
   retryCount: number;
   submittedAt: string;
 }
@@ -81,7 +92,8 @@ export interface DLQPayload {
   jobId: string;
   userId?: string;
   code: string;
-  language: 'python' | 'javascript';
+  language: Language;
+  stdin?: string;
   retryCount: number;
   submittedAt: string;
   failedAt: string;

@@ -5,7 +5,7 @@ import { redis } from '../redis.js';
 import { logger } from '@code-execution/logger';
 import {
   SubmissionStatus, QueuePayload, DLQPayload, StreamChunk,
-  QUEUE_KEYS, MAX_CODE_LENGTH, isTerminalStatus
+  LANGUAGES, SubmitRequest, QUEUE_KEYS, MAX_CODE_LENGTH, isTerminalStatus
 } from '@code-execution/contracts';
 import {
   queueDepth, activeWebSockets, websocketEvents,
@@ -40,7 +40,13 @@ function isCompletionPayload(payload: string): boolean {
 
 export async function submissionRoutes(fastify: FastifyInstance) {
 
+  const maxStdinBytes = Number(process.env.MAX_STDIN_BYTES ?? 65536);
+  if (!Number.isSafeInteger(maxStdinBytes) || maxStdinBytes < 0 || maxStdinBytes > 262144) {
+    throw new Error('MAX_STDIN_BYTES must be an integer from 0 to 262144');
+  }
+
   fastify.post('/submissions', {
+    bodyLimit: 4 * 1024 * 1024,
     schema: {
       body: {
         type: 'object',
@@ -48,28 +54,31 @@ export async function submissionRoutes(fastify: FastifyInstance) {
         additionalProperties: false,
         properties: {
           code: { type: 'string', minLength: 1, maxLength: MAX_CODE_LENGTH },
-          language: { type: 'string', enum: ['python', 'javascript'] },
+          language: { type: 'string', enum: LANGUAGES },
+          stdin: { type: 'string' },
           userId: { type: 'string', maxLength: 36 }
         }
       }
     }
   }, async (request, reply) => {
-    const { code, language, userId } = request.body as {
-      code: string;
-      language: 'python' | 'javascript';
-      userId?: string;
-    };
+    const { code, language, userId, stdin = '' } = request.body as SubmitRequest;
+    if (Buffer.byteLength(stdin) > maxStdinBytes) {
+      return reply.status(400).send({ message: `stdin exceeds ${maxStdinBytes} UTF-8 bytes` });
+    }
+    if ([stdin, code, userId ?? ''].some(value => value.includes('\0'))) {
+      return reply.status(400).send({ message: 'PostgreSQL text fields cannot contain NUL' });
+    }
 
     const jobId = uuidv4();
     const submittedAt = new Date().toISOString();
     logger.info({ jobId, language, userId, codeLength: code.length }, 'Received submission');
 
     await pool.query(
-      'INSERT INTO submissions (id, user_id, language, source_code, status, retry_count, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
-      [jobId, userId ?? null, language, code, SubmissionStatus.PENDING, 0, submittedAt, submittedAt]
+      'INSERT INTO submissions (id, user_id, language, source_code, status, retry_count, created_at, updated_at, stdin) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
+      [jobId, userId ?? null, language, code, SubmissionStatus.PENDING, 0, submittedAt, submittedAt, stdin]
     );
 
-    const payload: QueuePayload = { jobId, userId, code, language, retryCount: 0, submittedAt };
+    const payload: QueuePayload = { jobId, userId, code, stdin, language, retryCount: 0, submittedAt };
     try {
       await redis.lpush(QUEUE_KEYS.PENDING, JSON.stringify(payload));
       const depth = await redis.llen(QUEUE_KEYS.PENDING);
@@ -107,13 +116,13 @@ export async function submissionRoutes(fastify: FastifyInstance) {
   }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const result = await pool.query(
-      'SELECT s.id, s.user_id, s.language, s.source_code, s.status, s.retry_count, s.created_at, s.updated_at, r.exit_code, r.stdout, r.stderr, r.error_message, r.error_category, r.execution_time_ms, r.memory_used_bytes, r.output_truncated, r.stream_output_limit_exceeded FROM submissions s LEFT JOIN submission_results r ON r.job_id = s.id WHERE s.id = $1',
+      'SELECT s.id, s.user_id, s.language, s.source_code, s.stdin, s.status, s.retry_count, s.created_at, s.updated_at, r.exit_code, r.stdout, r.stderr, r.error_message, r.error_category, r.execution_time_ms, r.memory_used_bytes, r.output_truncated, r.stream_output_limit_exceeded FROM submissions s LEFT JOIN submission_results r ON r.job_id = s.id WHERE s.id = $1',
       [id]
     );
     if (result.rows.length === 0) return reply.status(404).send({ error: 'Submission not found' });
     const row = result.rows[0];
     return reply.send({
-      jobId: row.id, userId: row.user_id, language: row.language, sourceCode: row.source_code,
+      jobId: row.id, userId: row.user_id, language: row.language, sourceCode: row.source_code, stdin: row.stdin,
       status: row.status, retryCount: row.retry_count, exitCode: row.exit_code,
       stdout: row.stdout, stderr: row.stderr, errorMessage: row.error_message,
       errorCategory: row.error_category ?? null,

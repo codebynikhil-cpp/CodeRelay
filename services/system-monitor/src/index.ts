@@ -4,7 +4,7 @@ import { startMetricsServer } from '@code-execution/metrics';
 import { runReaperScan } from './reaper.js';
 import { redis } from './redis.js';
 import { pool, initDb } from './db.js';
-import { QUEUE_KEYS, QueuePayload, SubmissionStatus } from '@code-execution/contracts';
+import { Language, QUEUE_KEYS, QueuePayload, SubmissionStatus } from '@code-execution/contracts';
 
 // ── Configuration ──────────────────────────────────────────────────────────
 
@@ -34,11 +34,11 @@ async function recoverOrphanedJobsOnStartup(): Promise<void> {
   logger.info('Running startup queue recovery check...');
 
   // Step 1: Reset stuck RUNNING jobs to PENDING
-  const resetResult = await pool.query<{ id: string; language: string; source_code: string; user_id: string; retry_count: number; created_at: Date }>(
+  const resetResult = await pool.query<{ id: string; language: Language; stdin: string; source_code: string; user_id: string; retry_count: number; created_at: Date }>(
     `UPDATE submissions
      SET status = $1, updated_at = NOW()
      WHERE status = $2
-     RETURNING id, language, source_code, user_id, retry_count, created_at`,
+     RETURNING id, language, stdin, source_code, user_id, retry_count, created_at`,
     [SubmissionStatus.PENDING, SubmissionStatus.RUNNING]
   );
 
@@ -53,8 +53,8 @@ async function recoverOrphanedJobsOnStartup(): Promise<void> {
   const pendingQueueLen = await redis.llen(QUEUE_KEYS.PENDING);
 
   if (pendingQueueLen === 0) {
-    const pendingInDb = await pool.query<{ id: string; language: string; source_code: string; user_id: string; retry_count: number; created_at: Date }>(
-      `SELECT id, language, source_code, user_id, retry_count, created_at
+    const pendingInDb = await pool.query<{ id: string; language: Language; stdin: string; source_code: string; user_id: string; retry_count: number; created_at: Date }>(
+      `SELECT id, language, stdin, source_code, user_id, retry_count, created_at
        FROM submissions
        WHERE status = $1
        ORDER BY created_at ASC`,
@@ -72,7 +72,8 @@ async function recoverOrphanedJobsOnStartup(): Promise<void> {
           jobId: row.id,
           userId: row.user_id,
           code: row.source_code,
-          language: row.language as 'python' | 'javascript',
+          language: row.language,
+          stdin: row.stdin,
           retryCount: row.retry_count,
           submittedAt: row.created_at.toISOString()
         };

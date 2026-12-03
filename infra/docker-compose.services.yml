@@ -34,6 +34,7 @@ services:
       - "9100:9100"
     environment:
       PORT: "8000"
+      MAX_STDIN_BYTES: "${MAX_STDIN_BYTES:-65536}"
       METRICS_PORT: "9100"
       DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/code_execution"
       REDIS_URL: "redis://redis:6379"
