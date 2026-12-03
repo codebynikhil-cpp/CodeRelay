@@ -47,6 +47,13 @@ export async function submissionRoutes(fastify: FastifyInstance) {
 
   fastify.post('/submissions', {
     bodyLimit: 4 * 1024 * 1024,
+    // Fastify's default validator coerces scalar values into strings.
+    preValidation: async (request, reply) => {
+      const stdin = (request.body as Partial<SubmitRequest> | null)?.stdin;
+      if (stdin !== undefined && typeof stdin !== 'string') {
+        return reply.status(400).send({ message: 'stdin must be a string' });
+      }
+    },
     schema: {
       body: {
         type: 'object',

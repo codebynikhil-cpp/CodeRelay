@@ -44,8 +44,10 @@ function appendWithinCap(current: string, next: string): { value: string; trunca
     return { value: current + next, truncated: false };
   }
 
+  let end = remaining;
+  while (end > 0 && (nextBytes[end] & 0xc0) === 0x80) end--;
   return {
-    value: current + nextBytes.subarray(0, remaining).toString('utf-8'),
+    value: current + nextBytes.subarray(0, end).toString('utf-8'),
     truncated: true
   };
 }
@@ -80,6 +82,8 @@ function splitForStream(text: string): string[] {
     while (end > 1 && byteLength(remaining.slice(0, end)) > MAX_STREAM_CHUNK_BYTES) {
       end = Math.floor(end * 0.9);
     }
+    const lastUnit = remaining.charCodeAt(end - 1);
+    if (lastUnit >= 0xd800 && lastUnit <= 0xdbff) end--;
     chunks.push(remaining.slice(0, end));
     remaining = remaining.slice(end);
   }

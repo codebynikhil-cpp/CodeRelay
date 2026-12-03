@@ -115,6 +115,11 @@ jobs:
           API_KEY: test-api-key
         run: node test-ws.js
 
+      - name: Test multilingual submissions and schema upgrade
+        env:
+          API_KEY: test-api-key
+        run: npm run test:submissions
+
       - name: Run failure test suite
         env:
           API_KEY: test-api-key

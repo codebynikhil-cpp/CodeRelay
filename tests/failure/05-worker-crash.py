@@ -28,7 +28,7 @@ def api_headers(json_body=False):
 
 
 def submit_job(code, language="python"):
-    payload = json.dumps({"code": code, "language": language}).encode()
+    payload = json.dumps({"code": code, "language": language, "stdin": "crash-recovery-input"}).encode()
     req = urllib.request.Request(
         f"{BASE_URL}/submissions",
         data=payload,
@@ -76,14 +76,6 @@ def map_worker_id_to_container(worker_id):
     return None
 
 
-def ensure_worker_scale():
-    # If this test killed a worker, put the demo stack back into its expected shape.
-    subprocess.run([
-        "docker", "compose", "-f", "infra/docker-compose.yml", "-f", "infra/docker-compose.services.yml",
-        "up", "-d", "--scale", "execution-worker=3"
-    ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-
-
 def main():
     print("=" * 60)
     print("FAILURE TEST 5: Worker Crash Recovery")
@@ -95,7 +87,7 @@ print("recoverable job start", flush=True)
 for i in range(3):
     time.sleep(1)
     print(f"tick {i + 1}", flush=True)
-print("recoverable job done", flush=True)
+print(input(), flush=True)
 """
 
     print("\nStep 1: Submitting recoverable job...")
@@ -132,7 +124,7 @@ print("recoverable job done", flush=True)
             if retry_count > 0:
                 recovered = True
             if recovered and current in ("COMPLETED", "FAILED", "TIMEOUT"):
-                if current == "COMPLETED" and retry_count > 0:
+                if current == "COMPLETED" and "crash-recovery-input" in status.get("stdout", ""):
                     print("\nPASS: Worker crash was detected, job was requeued, and retry completed successfully")
                     return
                 print(f"FAIL: Job recovered but ended as {current}: {status.get('errorMessage')}")
@@ -142,7 +134,7 @@ print("recoverable job done", flush=True)
         print("FAIL: Job did not recover to a terminal state within 90 seconds")
         sys.exit(1)
     finally:
-        ensure_worker_scale()
+        run_cmd(["docker", "start", container])
 
 
 if __name__ == "__main__":
