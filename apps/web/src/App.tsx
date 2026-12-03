@@ -66,7 +66,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>Code Execution Platform</h1>
+        <h1>CodeRelay</h1>
       </header>
 
       <main className="app-main">

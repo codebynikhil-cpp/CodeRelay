@@ -1,9 +1,9 @@
 {
-  "name": "distributed-code-execution-platform",
+  "name": "coderelay",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Distributed Sandboxed Code Execution Platform — Node.js, TypeScript, Redis, PostgreSQL, Docker",
+  "description": "CodeRelay — Distributed Code Execution Platform — Node.js, TypeScript, Redis, PostgreSQL, Docker",
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "build:contracts": "npm run build --workspace=shared/contracts",

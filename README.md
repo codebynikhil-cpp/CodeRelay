@@ -1,4 +1,7 @@
-# Distributed Code Execution Platform
+# CodeRelay — Distributed Code Execution Platform
+
+CodeRelay enhancements maintained by Nikhil Kumar (codebynikhil-cpp). The original gateway, queue, workers, monitor, streaming, dashboards and benchmarks come from [sathvik1610/Distributed-Code-Execution-Platform](https://github.com/sathvik1610/Distributed-Code-Execution-Platform). No upstream reuse license was found. Public redistribution requires confirmed permission.
+
 
 A distributed backend platform for safely executing untrusted Python and JavaScript code inside isolated Docker sandboxes. The system accepts code through a REST API, queues execution work through Redis, runs jobs on horizontally scalable worker containers, streams stdout/stderr over WebSockets, stores results in PostgreSQL, and recovers jobs when workers crash.
 
